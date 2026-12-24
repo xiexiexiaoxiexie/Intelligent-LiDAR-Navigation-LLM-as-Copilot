@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<!-- launch/robot2.launch without rviz and without archive_node.py (not in the repository, only
+     needed to save topics) and without the package name mobile_manipulator_body. The case node is replaced by
+     docker/trial_driver.py; the move_base block is the one of robot2.launch. -->
+<launch>
+  <arg name="world"/>
+  <arg name="x"/>
+  <arg name="y"/>
+  <arg name="model" default="waffle"/>
+  <arg name="docker" default="$(find osmAG_intelligent_navigation)/docker"/>
+  <param name="/use_sim_time" value="true"/>
+  <node pkg="tf" type="static_transform_publisher" name="world_to_map" args="0 0 0 0 0 0 world map 500"/>
+  <node pkg="tf" type="static_transform_publisher" name="map_to_odom2" args="0 0 0 0 0 0 map robot2/odom 500"/>
+  <node pkg="osmAG_intelligent_navigation" type="PassageCostEvaluator.py" name="PassageCostEvaluatorNode" output="log"/>
+  <node pkg="osmAG_intelligent_navigation" type="planner_node.py" name="osmAGPathPlanning" output="log"/>
+  <node pkg="osmAG_intelligent_navigation" type="NavigationEventMonitor.py" name="NavigationEventMonitor" output="log"/>
+  <node pkg="osmAG_intelligent_navigation" type="map_server_manager2.py" name="map_server_manager" output="log"/>
+  <node pkg="osmAG_intelligent_navigation" type="trial_driver.py" name="trial_driver" output="screen" required="true"/>
+
+  <group ns="robot2">
+    <param name="tf_prefix" value="robot2"/>
+    <param name="robot_description" command="bash $(arg docker)/robot_description.sh"/>
+    <node name="spawn_urdf_robot2" pkg="gazebo_ros" type="spawn_model" args="-param robot_description -urdf -x $(arg x) -y $(arg y) -z 0 -model robot2" output="log"/>
+    <node name="robot_state_publisher" pkg="robot_state_publisher" type="robot_state_publisher" output="log"/>
+    <node pkg="move_base" type="move_base" respawn="false" name="move_base" output="log">
+      <remap from="cmd_vel" to="/robot2/cmd_vel"/>
+      <remap from="odom" to="/robot2/odom"/>
+      <remap from="/map" to="/robot2/map"/>
+      <param name="base_local_planner" value="dwa_local_planner/DWAPlannerROS"/>
+      <rosparam file="$(find turtlebot3_navigation)/param/costmap_common_params_$(arg model).yaml" command="load" ns="global_costmap"/>
+      <rosparam file="$(find turtlebot3_navigation)/param/costmap_common_params_$(arg model).yaml" command="load" ns="local_costmap"/>
+      <rosparam file="$(find turtlebot3_navigation)/param/local_costmap_params.yaml" command="load"/>
+      <rosparam file="$(find turtlebot3_navigation)/param/global_costmap_params.yaml" command="load"/>
+      <rosparam file="$(find turtlebot3_navigation)/param/move_base_params.yaml" command="load"/>
+      <rosparam file="$(find turtlebot3_navigation)/param/dwa_local_planner_params_$(arg model).yaml" command="load"/>
+      <param name="global_costmap/robot_base_frame" value="robot2/base_footprint"/>
+      <param name="local_costmap/robot_base_frame" value="robot2/base_footprint"/>
+      <param name="local_costmap/global_frame" value="robot2/odom"/>
+      <param name="global_costmap/scan/topic" value="/robot2/scan"/>
+      <param name="local_costmap/scan/topic" value="/robot2/scan"/>
+      <param name="local_costmap/obstacle_layer/laser_scan_sensor/sensor_frame" value="robot2/base_scan"/>
+      <param name="local_costmap/scan/sensor_frame" value="robot2/base_scan"/>
+      <param name="global_costmap/obstacle_layer/laser_scan_sensor/sensor_frame" value="robot2/base_scan"/>
+      <param name="global_costmap/scan/sensor_frame" value="robot2/base_scan"/>
+      <param name="global_costmap/scan/clearing" value="false"/>
+      <param name="local_costmap/scan/clearing" value="false"/>
+      <param name="global_costmap/obstacle_range" value="6"/>
+      <param name="global_costmap/raytrace_range" value="6.5"/>
+    </node>
+  </group>
+
+  <include file="$(find gazebo_ros)/launch/empty_world.launch">
+    <arg name="world_name" value="$(arg world)"/>
+    <arg name="gui" value="false"/>
+  </include>
+</launch>
